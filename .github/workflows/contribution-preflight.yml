@@ -14,24 +14,74 @@ on:
         required: true
 
 jobs:
-  tests:
-    name: macOS Swift 6.4 tests
-    uses: rksharma-owg/swift-system/.github/workflows/fork-package.yml@5c1aeddf174661924a7c5f7aeb8f32c4ef8fa8e7
-    with:
-      enable_linux_checks: false
-      enable_windows_checks: false
-      enable_macos_checks: true
-      macos_versions: '["goldengate"]'
-      macos_xcode_versions: '["swift_6.4"]'
-      swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI"
-  build-abi-stable:
-    name: macOS ABI-stable builds
-    uses: rksharma-owg/swift-system/.github/workflows/fork-package.yml@5c1aeddf174661924a7c5f7aeb8f32c4ef8fa8e7
-    with:
-      enable_linux_checks: false
-      enable_windows_checks: false
-      enable_macos_checks: true
-      macos_versions: '["goldengate"]'
-      macos_xcode_versions: '["swift_6.2", "swift_6.4"]'
-      macos_build_command: "xcrun swift build --build-tests"
-      swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI -Xbuild-tools-swiftc -DSYSTEM_ABI_STABLE"
+  macos:
+    name: macOS Swift ${{ matrix.swift }} on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - swift: "6.2"
+            runner: macos-15
+          - swift: "6.4"
+            runner: macos-26
+          - swift: "6.4"
+            runner: xcode-27
+    steps:
+      - name: Check out contribution
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.patch_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify contribution and release baseline
+        env:
+          PATCH_SHA: ${{ inputs.patch_sha }}
+          BASE_SHA: ${{ inputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$PATCH_SHA"
+          git merge-base --is-ancestor "$BASE_SHA" HEAD
+          printf 'Patch %s on baseline %s\n' "$PATCH_SHA" "$BASE_SHA"
+          test "$(uname -m)" = arm64
+          sw_vers
+      - name: Select Xcode 26.2
+        if: matrix.swift == '6.2'
+        shell: bash
+        run: |
+          test -d /Applications/Xcode_26.2.app/Contents/Developer
+          echo 'DEVELOPER_DIR=/Applications/Xcode_26.2.app/Contents/Developer' >> "$GITHUB_ENV"
+      - name: Install the Swift 6.4.3 toolchain
+        if: matrix.swift == '6.4' && matrix.runner == 'macos-26'
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --show-error --silent --location https://download.swift.org/swiftly/darwin/swiftly.pkg -o "$RUNNER_TEMP/swiftly.pkg"
+          installer -pkg "$RUNNER_TEMP/swiftly.pkg" -target CurrentUserHomeDirectory
+          "$HOME/.swiftly/bin/swiftly" init --assume-yes --skip-install --no-modify-profile
+          "$HOME/.swiftly/bin/swiftly" install --assume-yes --use 6.4.3
+          toolchain_path=$("$HOME/.swiftly/bin/swiftly" use --print-location)
+          test -x "$toolchain_path/usr/bin/swift"
+          echo "$toolchain_path/usr/bin" >> "$GITHUB_PATH"
+      - name: Verify Swift and SDK
+        env:
+          EXPECTED_SWIFT: ${{ matrix.swift }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift --version | tee "$RUNNER_TEMP/swift-version.log"
+          grep -F "Swift version $EXPECTED_SWIFT." "$RUNNER_TEMP/swift-version.log"
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+      - name: Run XCTest and Swift Testing
+        if: matrix.swift == '6.4'
+        shell: bash
+        run: |
+          set -euo pipefail
+          swift test -Xbuild-tools-swiftc -DSYSTEM_CI | tee "$RUNNER_TEMP/swift-tests.log"
+          grep -E 'Executed [1-9][0-9]* tests, with .*0 failures' "$RUNNER_TEMP/swift-tests.log"
+      - name: Build tests with ABI-stable settings
+        shell: bash
+        run: swift build --build-tests -Xbuild-tools-swiftc -DSYSTEM_CI -Xbuild-tools-swiftc -DSYSTEM_ABI_STABLE
