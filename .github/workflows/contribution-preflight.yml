@@ -15,7 +15,7 @@ on:
 
 jobs:
   tests:
-    name: Android baseline control
+    name: Android upstream matrix
     uses: rksharma-owg/swift-system/.github/workflows/fork-package.yml@5c1aeddf174661924a7c5f7aeb8f32c4ef8fa8e7
     with:
       swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI"
@@ -23,4 +23,5 @@ jobs:
       enable_windows_checks: false
       enable_android_sdk_build: true
       enable_android_sdk_checks: true
-      android_sdk_versions: '["nightly-main"]'
+      android_sdk_versions: '["nightly-main", "nightly-6.4.x", "6.4"]'
+      android_ndk_versions: '["r30"]'
