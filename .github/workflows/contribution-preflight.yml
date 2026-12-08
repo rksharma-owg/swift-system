@@ -15,13 +15,23 @@ on:
 
 jobs:
   tests:
-    name: Android upstream matrix
+    name: macOS Swift 6.4 tests
     uses: rksharma-owg/swift-system/.github/workflows/fork-package.yml@5c1aeddf174661924a7c5f7aeb8f32c4ef8fa8e7
     with:
-      swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI"
       enable_linux_checks: false
       enable_windows_checks: false
-      enable_android_sdk_build: true
-      enable_android_sdk_checks: true
-      android_sdk_versions: '["nightly-main", "nightly-6.4.x", "6.4"]'
-      android_ndk_versions: '["r30"]'
+      enable_macos_checks: true
+      macos_versions: '["goldengate"]'
+      macos_xcode_versions: '["swift_6.4"]'
+      swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI"
+  build-abi-stable:
+    name: macOS ABI-stable builds
+    uses: rksharma-owg/swift-system/.github/workflows/fork-package.yml@5c1aeddf174661924a7c5f7aeb8f32c4ef8fa8e7
+    with:
+      enable_linux_checks: false
+      enable_windows_checks: false
+      enable_macos_checks: true
+      macos_versions: '["goldengate"]'
+      macos_xcode_versions: '["swift_6.2", "swift_6.4"]'
+      macos_build_command: "xcrun swift build --build-tests"
+      swift_flags: "-Xbuild-tools-swiftc -DSYSTEM_CI -Xbuild-tools-swiftc -DSYSTEM_ABI_STABLE"
