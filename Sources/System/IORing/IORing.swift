@@ -840,6 +840,7 @@ public struct IORing: ~Copyable {
             try submitPreparedRequests()
         } catch (let e) {
             try consumer(nil, e, true)
+            return
         }
         try blockingConsumeCompletions(
             minimumCount: minimumCount,

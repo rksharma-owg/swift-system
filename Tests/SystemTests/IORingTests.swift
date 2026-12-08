@@ -414,6 +414,22 @@ final class IORingTests: XCTestCase {
         }
     }
 
+    func testSubmitAndConsumeCompletionsOnDisabledRingReportsOneTerminalError() throws {
+        try XCTSkipIf(!uringEnabled, failureMessage)
+        var ring = try IORing(queueDepth: 4, flags: [.startDisabled])
+        XCTAssertTrue(ring.prepare(request: .nop()))
+
+        var received: [(error: Errno?, done: Bool)] = []
+        ring.submitPreparedRequestsAndConsumeCompletions(minimumCount: 0) { completion, error, done in
+            XCTAssertTrue(completion == nil)
+            received.append((error, done))
+        }
+
+        XCTAssertEqual(received.count, 1)
+        XCTAssertEqual(received.first?.error, Errno(rawValue: EBADFD))
+        XCTAssertEqual(received.first?.done, true)
+    }
+
     func testPollAddPollIn() throws {
         try XCTSkipIf(!uringEnabled, failureMessage)
         var ring = try IORing(queueDepth: 32, flags: [])
